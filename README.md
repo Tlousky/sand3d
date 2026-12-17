@@ -29,6 +29,113 @@ own words, so a model writes it in a few hundred tokens and a person can read it
   <a href="https://github.com/Sandflow-ai/sand3d/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/Sandflow-ai/sand3d/actions/workflows/tests.yml/badge.svg"></a>
 </p>
 
+## Dust3D Gradio studio
+
+This fork adds a local Gradio web application for [Sandflow/dust-research-v1-9b](https://huggingface.co/Sandflow/dust-research-v1-9b). The application generates editable `sand3d` Python programs from text prompts, a single image or orthographic reference sheet, or up to four multi-view images, and compiles binary glTF 2.0 `.glb` files in an isolated Blender worker subprocess.
+
+### Prerequisites
+
+Install these dependencies before running the setup script:
+
+- Python `3.13` or [uv](https://docs.astral.sh/uv/), which automatically downloads Python `3.13` for `bpy==5.2.5`.
+- At least `25 GiB` of free disk space for the virtual environment, Hugging Face kernel cache, and the `17.53 GiB` `Sandflow/dust-research-v1-9b` checkpoint.
+- An NVIDIA CUDA GPU with at least `8 GiB` of VRAM for `nf4` 4-bit inference, `12 GiB` for `int8`, or `22 GiB` for full `bf16`. Apple Silicon MPS and CPU fallback modes run unquantized `bf16` at lower speed.
+- Microsoft Visual C++ Redistributable on Windows, or standard X11 and OpenGL runtime libraries such as `libx11-6`, `libxi6`, `libxxf86vm1`, `libxfixes3`, `libxrender1`, `libgl1`, and `libxkbcommon0` on headless Linux hosts for `bpy`.
+
+### Set up the environment and weights
+
+Clone the repository and run the setup script for your operating system. Each script creates `.venv` with Python `3.13`, installs all pinned dependencies from `requirements.txt`, caches the Qwen3.5 Hub kernels in `.hf-cache`, and downloads `Sandflow/dust-research-v1-9b` into `models/dust-research-v1-9b`.
+
+On Windows Command Prompt:
+
+```bat
+git clone https://github.com/Tlousky/sand3d.git
+cd sand3d
+setup.bat
+```
+
+On Windows PowerShell:
+
+```powershell
+git clone https://github.com/Tlousky/sand3d.git
+cd sand3d
+.\setup.ps1
+```
+
+On Linux and macOS:
+
+```bash
+git clone https://github.com/Tlousky/sand3d.git
+cd sand3d
+chmod +x setup.sh start.sh
+./setup.sh
+```
+
+Pass `--skip-download` to `setup.bat` or `./setup.sh`, or `-SkipDownload` to `.\setup.ps1`, if you want to create the virtual environment first and defer the `17.53 GiB` model download until first launch. Pass `--cpu` to `./setup.sh` on Linux machines without an NVIDIA GPU. Set `DUST_MODEL_PATH` if you already store the `Sandflow/dust-research-v1-9b` snapshot in another directory.
+
+### Start the studio in your default browser
+
+Run the startup script for your platform to start the Gradio server on `http://127.0.0.1:7860` and open it automatically in your default web browser.
+
+On Windows Command Prompt or File Explorer:
+
+```bat
+start.bat
+```
+
+On Windows PowerShell:
+
+```powershell
+.\start.ps1
+```
+
+On Linux and macOS:
+
+```bash
+./start.sh
+```
+
+Forward extra `app.py` flags such as `--port 7861`, `--host 0.0.0.0`, or `--share` directly through `start.bat`, `.\start.ps1`, or `./start.sh`.
+
+### Use the generation and rebuild modes
+
+The Gradio interface provides three generation tabs, a live WebGL `.glb` preview, and an interactive Python editor:
+
+1. Open **Text to 3D** to generate a 3D model from a prompt or one of the built-in presets.
+2. Open **Single Image to 3D** to reconstruct an object from one image. Enable **Reference sheet mode** to preserve up to `768x768` factor-32 resolution so dimension labels on turnaround sheets remain sharp.
+3. Open **Multi-Image to 3D (2-4 Views)** to reconstruct an object from two to four turntable photos or canonical Dust corner views.
+4. Edit dimensions, boolean operations, or `s3d.material` assignments in **Sand3D Python Code**, then click **Rebuild 3D from Edited Code** to recompile the `.glb` asset in Blender without re-running the 9B language model.
+5. Select `auto`, `nf4`, `bf16`, or `int8` under **VRAM Precision**, or click **Unload Model from VRAM** to release GPU memory when idle.
+
+Generated `.glb` and `.py` files are archived in `outputs/`.
+
+### Studio layout and verification suite
+
+The studio files live alongside the upstream `sand3d` library without modifying `src/sand3d/`:
+
+- `app.py` builds the Gradio Blocks UI and launches the HTTP server.
+- `dust_app/domain.py` defines immutable request, JSON header, view, and execution types plus white-background factor-32 image resizing.
+- `dust_app/engine.py` manages `Qwen3_5ForConditionalGeneration` weight loading, dynamic `auto` precision selection, token streaming, cancellation, and VRAM unloading.
+- `dust_app/policy.py`, `dust_app/worker.py`, `dust_app/executor.py`, `dust_app/color_bounds.py`, and `dust_app/material_glb.py` enforce AST and `sys.addaudithook` sandboxing and export binary glTF 2.0 `.glb` files in an isolated `python -I` subprocess.
+- `download_model.py` fetches `Sandflow/dust-research-v1-9b`, Qwen3.5 Hub kernels, and `examples/example_teapot.png`.
+- `verify_all.py` runs the zero-comment `tokenize` check, the 65-test `pytest` suite in `tests_studio/`, the `Dust3DFixed.tla` statechart check, and an optional `--live-gpu` end-to-end 9B generation and VRAM recovery gate.
+
+Run the automated verification suite on Windows:
+
+```powershell
+.\.venv\Scripts\python.exe .\verify_all.py
+```
+
+Run the automated verification suite on Linux or macOS:
+
+```bash
+./.venv/bin/python ./verify_all.py
+```
+
+Append `--live-gpu` to verify live Dust 9B token streaming, Blender `.glb` compilation, and post-unload VRAM recovery.
+
+---
+
 ## Why sand3d
 
 <p align="center"><img src="https://raw.githubusercontent.com/Sandflow-ai/sand3d/main/docs/readme/tokens.png" alt="Tokens per part, median: the same part takes 4.0 times sand3d's tokens in Blender Python, 2.3 in CadQuery, 6.0 in FeatureScript, 2.0 in the Articraft SDK" width="830"><br>

@@ -8,3 +8,9 @@ out/
 build/
 dist/
 *.egg-info/
+.uv-cache/
+.hf-cache/
+.pytest_cache/
+models/
+outputs/
+decisions.tsv

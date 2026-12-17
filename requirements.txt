@@ -1,0 +1,20 @@
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128 ; sys_platform == "win32" or (sys_platform == "linux" and platform_machine == "x86_64")
+torch>=2.6.0 ; sys_platform == "darwin" or (sys_platform == "linux" and platform_machine != "x86_64")
+torchvision==0.26.0+cu128 ; sys_platform == "win32" or (sys_platform == "linux" and platform_machine == "x86_64")
+torchvision>=0.21.0 ; sys_platform == "darwin" or (sys_platform == "linux" and platform_machine != "x86_64")
+transformers==5.27.1
+accelerate==1.16.0
+bitsandbytes==0.51.0 ; sys_platform == "win32" or (sys_platform == "linux" and platform_machine == "x86_64")
+safetensors==0.8.0
+triton-windows==3.9.0.post30 ; sys_platform == "win32"
+triton>=3.2.0 ; sys_platform == "linux" and platform_machine == "x86_64"
+huggingface-hub==2.7.0
+gradio==6.33.1
+sand3d==1.7.0
+bpy==5.2.5
+trimesh==5.2.2
+pillow==13.0.0
+numpy==2.5.5
+psutil==7.2.2
+pytest==9.2.0
