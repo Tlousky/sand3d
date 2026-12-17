@@ -21,7 +21,7 @@ from dust_app.domain import (
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_HF_CACHE = PROJECT_ROOT / ".hf-cache"
 os.environ.setdefault("HF_HOME", str(DEFAULT_HF_CACHE))
-os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "max_split_size_mb:512")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "garbage_collection_threshold:0.8")
 DEFAULT_MODEL_DIR = PROJECT_ROOT / "models" / "dust-research-v1-9b"
 DEFAULT_REPO_ID = "Sandflow/dust-research-v1-9b"
 REQUIRED_KERNEL_CACHES: tuple[str, ...] = (

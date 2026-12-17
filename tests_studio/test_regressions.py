@@ -284,7 +284,7 @@ def test_reg09_failed_blender_build_preserves_editable_code_and_py_download() ->
             yield bad_boolean_code, rec
 
     demo = app.build_app(engine=MissedCutEngine())
-    fn_by_name = {fn.fn.__name__: fn.fn for fn in demo.fns.values()}
+    fn_by_name = {fn.fn.__name__: fn.fn for fn in demo.fns.values() if fn.fn is not None}
     events = list(
         fn_by_name["on_generate_text"](
             "Broken cut",
@@ -357,7 +357,7 @@ def test_reg10_all_gradio_endpoints_via_process_api() -> None:
                     last_data = res["data"]
             return last_data
 
-        fn_idx = {fn.fn.__name__: i for i, fn in demo.fns.items()}
+        fn_idx = {fn.fn.__name__: i for i, fn in demo.fns.items() if fn.fn is not None}
         for mode in ("auto", "largest_dimension", "bbox"):
             upd = await _call(fn_idx["on_size_mode_change"], [mode])
             assert len(upd) == 2
@@ -604,3 +604,160 @@ def test_reg16_setup_and_startup_scripts_and_requirements_contract() -> None:
     assert "psutil==" in req_text
     assert 'sys_platform == "win32"' in req_text
     assert 'sys_platform == "darwin"' in req_text
+
+
+def test_reg18_allocator_config_never_uses_max_split_size_fragmentation() -> None:
+    root = Path(app.__file__).resolve().parent
+    offenders = [
+        name
+        for name in ("app.py", "dust_app/engine.py", "start.bat", "start.ps1", "start.sh")
+        if "max_split_size_mb" in (root / name).read_text(encoding="utf-8")
+    ]
+    assert not offenders, (
+        f"max_split_size_mb doubled reserved VRAM (35.2 GiB vs 17.6 GiB allocated) "
+        f"and spilled 13.9 GiB to system RAM at 1.2 tok/s: {offenders}"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", "import app, os; print(os.environ.get('PYTORCH_CUDA_ALLOC_CONF', ''))"],
+        cwd=str(root),
+        env={k: v for k, v in os.environ.items() if k != "PYTORCH_CUDA_ALLOC_CONF"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "max_split_size_mb" not in proc.stdout
+
+
+def test_reg17_universal_save_as_dialog_for_all_downloads(tmp_path: Path) -> None:
+    import base64
+    import json
+    from fastapi.testclient import TestClient
+    from gradio.routes import App
+    from dust_app import save_dialog
+
+    assert save_dialog.sanitize_suggested_filename("file.py") == "sand3d_program.py"
+    assert save_dialog.sanitize_suggested_filename("../../mug_v1.glb") == "mug_v1.glb"
+
+    allowed_dir = tmp_path / "allowed"
+    allowed_dir.mkdir()
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+
+    glb_src = allowed_dir / "sample_mesh.glb"
+    glb_bytes = b"glTF\x02\x00\x00\x00\x14\x00\x00\x00JSON{}"
+    glb_src.write_bytes(glb_bytes)
+
+    secret_src = outside_dir / "secret.txt"
+    secret_src.write_text("forbidden", encoding="utf-8")
+
+    encoded_good = f"http://127.0.0.1:7860/gradio_api/file={glb_src}"
+    encoded_evil = f"http://127.0.0.1:7860/gradio_api/file={secret_src}"
+    assert save_dialog.resolve_allowed_local_source(encoded_good, [allowed_dir]) == glb_src.resolve()
+    assert save_dialog.resolve_allowed_local_source(encoded_evil, [allowed_dir]) is None
+
+    picked_targets: list[tuple[str, Path]] = []
+    dest_dir = tmp_path / "chosen_folder"
+
+    def _fake_picker(suggested: str, initial_dir: Path) -> Path | None:
+        picked_targets.append((suggested, initial_dir))
+        if suggested.startswith("cancel_"):
+            return None
+        return dest_dir / suggested
+
+    demo = app.build_app(
+        engine=DustEngine(),
+        save_picker=_fake_picker,
+        extra_allowed_save_roots=[allowed_dir],
+    )
+    cfg = demo.get_config_file()
+    dep_js_list = [d.get("js") or "" for d in cfg.get("dependencies", [])]
+    combined_js = "\n".join(dep_js_list)
+    for required_token in (
+        "model3d-download-link",
+        "/gradio_api/file=",
+        "blob:",
+        "showSaveFilePicker",
+        "/gradio_api/run/save_file_as",
+    ):
+        assert required_token in combined_js, f"Missing {required_token} in Save-As interceptor JS"
+
+    demo.queue()
+    fastapi_app = App.create_app(demo)
+    with TestClient(fastapi_app) as client:
+        req_glb = json.dumps(
+            {
+                "suggested_name": "exported_mug.glb",
+                "file_url": encoded_good,
+                "content_b64": None,
+            }
+        )
+        r_glb = client.post("/gradio_api/run/save_file_as", json={"data": [req_glb]})
+        assert r_glb.status_code == 200
+        res_glb = json.loads(r_glb.json()["data"][0])
+        assert res_glb["status"] == "saved"
+        assert (dest_dir / "exported_mug.glb").read_bytes() == glb_bytes
+
+        py_code = b"import sand3d as s3d\ns3d.box('b', 10, 10, 10)\n"
+        req_blob_py = json.dumps(
+            {
+                "suggested_name": "file.py",
+                "file_url": None,
+                "content_b64": base64.b64encode(py_code).decode("ascii"),
+            }
+        )
+        r_py = client.post("/gradio_api/run/save_file_as", json={"data": [req_blob_py]})
+        assert r_py.status_code == 200
+        res_py = json.loads(r_py.json()["data"][0])
+        assert res_py["status"] == "saved"
+        assert (dest_dir / "sand3d_program.py").read_bytes() == py_code
+
+        req_cancel = json.dumps(
+            {
+                "suggested_name": "cancel_me.glb",
+                "file_url": encoded_good,
+                "content_b64": None,
+            }
+        )
+        r_cancel = client.post("/gradio_api/run/save_file_as", json={"data": [req_cancel]})
+        assert r_cancel.status_code == 200
+        res_cancel = json.loads(r_cancel.json()["data"][0])
+        assert res_cancel["status"] == "cancelled"
+        assert not (dest_dir / "cancel_me.glb").exists()
+
+        req_evil = json.dumps(
+            {
+                "suggested_name": "stolen.txt",
+                "file_url": encoded_evil,
+                "content_b64": None,
+            }
+        )
+        r_evil = client.post("/gradio_api/run/save_file_as", json={"data": [req_evil]})
+        assert r_evil.status_code == 200
+        res_evil = json.loads(r_evil.json()["data"][0])
+        assert res_evil["status"] == "error"
+        assert not (dest_dir / "stolen.txt").exists()
+
+    assert len(picked_targets) == 3
+
+    if sys.platform == "win32":
+        import ctypes
+
+        seen_hwnds: list[int] = []
+
+        def _close_win32_dialog() -> None:
+            u32 = ctypes.windll.user32
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                hwnd = int(u32.FindWindowW("#32770", save_dialog.SAVE_DIALOG_TITLE))
+                if hwnd:
+                    seen_hwnds.append(hwnd)
+                    u32.PostMessageW(hwnd, 0x0010, 0, 0)
+                    return
+                time.sleep(0.04)
+
+        closer = threading.Thread(target=_close_win32_dialog, daemon=True)
+        closer.start()
+        chosen = save_dialog.open_native_save_dialog("live_dialog_probe.glb", tmp_path)
+        closer.join(timeout=5.0)
+        assert chosen is None
+        assert len(seen_hwnds) == 1, "Expected native Win32 Save-As dialog (#32770) to open"

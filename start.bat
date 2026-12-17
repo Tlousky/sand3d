@@ -12,7 +12,7 @@ if not exist "%VENV_PY%" (
 
 if "%HF_HOME%"=="" set "HF_HOME=%ROOT%.hf-cache"
 set "PYTHONUNBUFFERED=1"
-if "%PYTORCH_CUDA_ALLOC_CONF%"=="" set "PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512"
+if "%PYTORCH_CUDA_ALLOC_CONF%"=="" set "PYTORCH_CUDA_ALLOC_CONF=garbage_collection_threshold:0.8"
 
 if "%DUST_MODEL_PATH%"=="" (
     if not exist "%ROOT%models\dust-research-v1-9b\model.safetensors" (

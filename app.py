@@ -7,11 +7,11 @@ import os
 from pathlib import Path
 import sys
 import time
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(PROJECT_ROOT / ".hf-cache"))
-os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "max_split_size_mb:512")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "garbage_collection_threshold:0.8")
 
 import gradio as gr
 from PIL import Image
@@ -36,6 +36,7 @@ from dust_app.engine import (
     resolve_model_source,
     vram_status_text,
 )
+from dust_app import save_dialog
 from dust_app.executor import DEFAULT_OUTPUT_DIR, execute_program
 
 EXAMPLE_TEAPOT = PROJECT_ROOT / "examples" / "example_teapot.png"
@@ -168,9 +169,26 @@ def build_app(
     engine: DustEngine | None = None,
     *,
     default_precision: PrecisionChoice | None = None,
+    save_picker: save_dialog.SavePicker | None = None,
+    extra_allowed_save_roots: Sequence[Path] | None = None,
 ) -> gr.Blocks:
     dust_engine = engine if engine is not None else DustEngine()
     initial_choice: PrecisionChoice = default_precision or "auto"
+    active_picker: save_dialog.SavePicker = (
+        save_picker if save_picker is not None else save_dialog.open_native_save_dialog
+    )
+    save_roots: list[Path] = [
+        DEFAULT_OUTPUT_DIR,
+        save_dialog.gradio_cache_dir(),
+        *(Path(p) for p in (extra_allowed_save_roots or ())),
+    ]
+
+    def save_file_as(payload_json: str) -> str:
+        return save_dialog.handle_save_request(
+            payload_json,
+            allowed_roots=save_roots,
+            picker=active_picker,
+        )
 
     def _run_stream_and_execute(
         req: GenerationRequest,
@@ -664,6 +682,19 @@ def build_app(
                     max_lines=12,
                     interactive=False,
                 )
+
+        save_request_box = gr.Textbox(value="", visible=False)
+        save_result_box = gr.Textbox(value="", visible=False)
+        save_trigger = gr.Button(visible=False)
+        save_trigger.click(
+            fn=save_file_as,
+            inputs=[save_request_box],
+            outputs=[save_result_box],
+            api_name="save_file_as",
+            queue=False,
+            concurrency_limit=None,
+        )
+        demo.load(fn=None, js=save_dialog.SAVE_AS_JS)
 
         size_mode_radio.change(
             fn=on_size_mode_change,

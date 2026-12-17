@@ -8,7 +8,7 @@ if (-not (Test-Path $VenvPy)) {
 
 if (-not $env:HF_HOME) { $env:HF_HOME = Join-Path $Root ".hf-cache" }
 $env:PYTHONUNBUFFERED = "1"
-if (-not $env:PYTORCH_CUDA_ALLOC_CONF) { $env:PYTORCH_CUDA_ALLOC_CONF = "max_split_size_mb:512" }
+if (-not $env:PYTORCH_CUDA_ALLOC_CONF) { $env:PYTORCH_CUDA_ALLOC_CONF = "garbage_collection_threshold:0.8" }
 
 if (-not $env:DUST_MODEL_PATH) {
     $SingleWeights = Join-Path $Root "models\dust-research-v1-9b\model.safetensors"

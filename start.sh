@@ -12,7 +12,7 @@ fi
 
 export HF_HOME="${HF_HOME:-$ROOT/.hf-cache}"
 export PYTHONUNBUFFERED=1
-export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-max_split_size_mb:512}"
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-garbage_collection_threshold:0.8}"
 
 if [ -z "${DUST_MODEL_PATH:-}" ]; then
     if [ ! -f "$ROOT/models/dust-research-v1-9b/model.safetensors" ] && [ ! -f "$ROOT/models/dust-research-v1-9b/model.safetensors.index.json" ]; then

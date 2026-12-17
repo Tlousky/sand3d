@@ -101,7 +101,7 @@ class _StubEngine(DustEngine):
 
 def test_app_handlers_execute_text_and_rebuild_end_to_end() -> None:
     demo = app.build_app(engine=_StubEngine(), default_precision="nf4")
-    fn_by_name = {fn.fn.__name__: fn.fn for fn in demo.fns.values()}
+    fn_by_name = {fn.fn.__name__: fn.fn for fn in demo.fns.values() if fn.fn is not None}
 
     gen_events = list(
         fn_by_name["on_generate_text"](
