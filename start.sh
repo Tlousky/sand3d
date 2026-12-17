@@ -20,4 +20,18 @@ if [ -z "${DUST_MODEL_PATH:-}" ]; then
     fi
 fi
 
-exec "$VENV_PY" "$ROOT/app.py" --inbrowser "$@"
+OPEN_BROWSER=1
+FORWARD_ARGS=()
+for arg in "$@"; do
+    if [ "$arg" = "--no-browser" ]; then
+        OPEN_BROWSER=0
+    else
+        FORWARD_ARGS+=("$arg")
+    fi
+done
+
+if [ "$OPEN_BROWSER" -eq 1 ]; then
+    exec "$VENV_PY" "$ROOT/app.py" --inbrowser "${FORWARD_ARGS[@]}"
+else
+    exec "$VENV_PY" "$ROOT/app.py" "${FORWARD_ARGS[@]}"
+fi

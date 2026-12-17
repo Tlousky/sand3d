@@ -11,8 +11,19 @@ for arg in "$@"; do
     case "$arg" in
         --skip-download) SKIP_DOWNLOAD=1 ;;
         --cpu) FORCE_CPU=1 ;;
+        *)
+            echo "Unknown option: $arg (supported: --skip-download, --cpu)" >&2
+            exit 1
+            ;;
     esac
 done
+
+OS_NAME="$(uname -s)"
+ARCH_NAME="$(uname -m)"
+if [ "$OS_NAME" = "Darwin" ] && [ "$ARCH_NAME" != "arm64" ]; then
+    echo "Error: bpy 5.2.5 only ships macOS wheels for Apple Silicon arm64." >&2
+    exit 1
+fi
 
 VENV_PY="$ROOT/.venv/bin/python"
 
@@ -37,19 +48,21 @@ else
     INSTALLER=("$VENV_PY" -m pip install)
 fi
 
-OS_NAME="$(uname -s)"
-ARCH_NAME="$(uname -m)"
+"$VENV_PY" -c "import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 13) else 1)" || {
+    echo "Error: $ROOT/.venv is not Python 3.13. Remove .venv and re-run ./setup.sh." >&2
+    exit 1
+}
+
 if [ "$OS_NAME" = "Linux" ] && [ "$ARCH_NAME" = "x86_64" ] && [ "$FORCE_CPU" -eq 0 ] && command -v nvidia-smi >/dev/null 2>&1; then
     echo "Installing Dust3D Studio dependencies for Linux CUDA..."
     "${INSTALLER[@]}" -r "$ROOT/requirements.txt"
 elif [ "$OS_NAME" = "Darwin" ]; then
-    echo "Installing Dust3D Studio dependencies for macOS..."
+    echo "Installing Dust3D Studio dependencies for macOS Apple Silicon..."
     "${INSTALLER[@]}" -r "$ROOT/requirements.txt"
 else
     echo "Installing Dust3D Studio dependencies in CPU mode..."
+    "${INSTALLER[@]}" --index-url https://download.pytorch.org/whl/cpu "torch>=2.6.0" "torchvision>=0.21.0"
     "${INSTALLER[@]}" \
-        "torch>=2.6.0" \
-        "torchvision>=0.21.0" \
         "transformers==5.27.1" \
         "accelerate==1.16.0" \
         "safetensors==0.8.0" \
@@ -64,7 +77,7 @@ else
         "pytest==9.2.0"
 fi
 
-if [ "$SKIP_DOWNLOAD" -eq 0 ]; then
+if [ "$SKIP_DOWNLOAD" -eq 0 ] && [ -z "${DUST_MODEL_PATH:-}" ]; then
     echo "Verifying Sandflow Dust 9B weights and kernel caches..."
     "$VENV_PY" "$ROOT/download_model.py"
 fi

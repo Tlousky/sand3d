@@ -44,9 +44,12 @@ _SAFE_ENV_KEYS: tuple[str, ...] = (
 
 
 def _resolve_python_exe() -> str:
-    venv_py = PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
-    if venv_py.exists():
-        return str(venv_py)
+    for candidate in (
+        PROJECT_ROOT / ".venv" / "Scripts" / "python.exe",
+        PROJECT_ROOT / ".venv" / "bin" / "python",
+    ):
+        if candidate.exists():
+            return str(candidate)
     return sys.executable
 
 

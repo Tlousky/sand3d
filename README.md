@@ -39,12 +39,12 @@ Install these dependencies before running the setup script:
 
 - Python `3.13` or [uv](https://docs.astral.sh/uv/), which automatically downloads Python `3.13` for `bpy==5.2.5`.
 - At least `25 GiB` of free disk space for the virtual environment, Hugging Face kernel cache, and the `17.53 GiB` `Sandflow/dust-research-v1-9b` checkpoint.
-- An NVIDIA CUDA GPU with at least `8 GiB` of VRAM for `nf4` 4-bit inference, `12 GiB` for `int8`, or `22 GiB` for full `bf16`. Apple Silicon MPS and CPU fallback modes run unquantized `bf16` at lower speed.
+- An NVIDIA CUDA GPU with at least `8 GiB` of VRAM for `nf4` 4-bit inference, `12 GiB` for `int8`, or `22 GiB` for full `bf16`. Apple Silicon MPS and CPU fallback modes run unquantized `bf16` and require at least `24 GiB` of system memory.
 - Microsoft Visual C++ Redistributable on Windows, or standard X11 and OpenGL runtime libraries such as `libx11-6`, `libxi6`, `libxxf86vm1`, `libxfixes3`, `libxrender1`, `libgl1`, and `libxkbcommon0` on headless Linux hosts for `bpy`.
 
 ### Set up the environment and weights
 
-Clone the repository and run the setup script for your operating system. Each script creates `.venv` with Python `3.13`, installs all pinned dependencies from `requirements.txt`, caches the Qwen3.5 Hub kernels in `.hf-cache`, and downloads `Sandflow/dust-research-v1-9b` into `models/dust-research-v1-9b`.
+Clone the repository and run the setup script for your operating system. Each script creates `.venv` with Python `3.13`, installs the platform dependencies from `requirements.txt` or CPU PyTorch wheels on non-NVIDIA Linux hosts, caches the Qwen3.5 Hub kernels in `.hf-cache`, and downloads `Sandflow/dust-research-v1-9b` into `models/dust-research-v1-9b`.
 
 On Windows Command Prompt:
 
@@ -95,7 +95,7 @@ On Linux and macOS:
 ./start.sh
 ```
 
-Forward extra `app.py` flags such as `--port 7861`, `--host 0.0.0.0`, or `--share` directly through `start.bat`, `.\start.ps1`, or `./start.sh`.
+Forward extra `app.py` flags such as `--port 7861`, `--host 0.0.0.0`, `--share`, or `--no-browser` directly through `start.bat`, `.\start.ps1`, or `./start.sh`.
 
 ### Use the generation and rebuild modes
 

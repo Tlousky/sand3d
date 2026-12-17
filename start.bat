@@ -10,9 +10,9 @@ if not exist "%VENV_PY%" (
     exit /b 1
 )
 
-set "HF_HOME=%ROOT%.hf-cache"
+if "%HF_HOME%"=="" set "HF_HOME=%ROOT%.hf-cache"
 set "PYTHONUNBUFFERED=1"
-set "PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512"
+if "%PYTORCH_CUDA_ALLOC_CONF%"=="" set "PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512"
 
 if "%DUST_MODEL_PATH%"=="" (
     if not exist "%ROOT%models\dust-research-v1-9b\model.safetensors" (
@@ -23,4 +23,17 @@ if "%DUST_MODEL_PATH%"=="" (
     )
 )
 
-"%VENV_PY%" "%ROOT%app.py" --inbrowser %*
+set "BROWSER_FLAG=--inbrowser"
+set "APP_ARGS="
+:loop_args
+if "%~1"=="" goto :run_app
+if /i "%~1"=="--no-browser" (
+    set "BROWSER_FLAG="
+) else (
+    set "APP_ARGS=%APP_ARGS% "%~1""
+)
+shift
+goto :loop_args
+
+:run_app
+"%VENV_PY%" "%ROOT%app.py" %BROWSER_FLAG% %APP_ARGS%

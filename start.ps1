@@ -1,14 +1,14 @@
-$ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $VenvPy = Join-Path $Root ".venv\Scripts\python.exe"
 
 if (-not (Test-Path $VenvPy)) {
-    throw "Virtual environment not found at $Root\.venv. Run .\setup.ps1 or .\setup.bat first."
+    Write-Error "Virtual environment not found at $Root\.venv. Run .\setup.ps1 or .\setup.bat first."
+    exit 1
 }
 
-$env:HF_HOME = Join-Path $Root ".hf-cache"
+if (-not $env:HF_HOME) { $env:HF_HOME = Join-Path $Root ".hf-cache" }
 $env:PYTHONUNBUFFERED = "1"
-$env:PYTORCH_CUDA_ALLOC_CONF = "max_split_size_mb:512"
+if (-not $env:PYTORCH_CUDA_ALLOC_CONF) { $env:PYTORCH_CUDA_ALLOC_CONF = "max_split_size_mb:512" }
 
 if (-not $env:DUST_MODEL_PATH) {
     $SingleWeights = Join-Path $Root "models\dust-research-v1-9b\model.safetensors"
@@ -19,5 +19,19 @@ if (-not $env:DUST_MODEL_PATH) {
     }
 }
 
-& $VenvPy (Join-Path $Root "app.py") --inbrowser @args
+$OpenBrowser = $true
+$ForwardArgs = @()
+foreach ($a in $args) {
+    if ($a -eq "--no-browser") {
+        $OpenBrowser = $false
+    } else {
+        $ForwardArgs += $a
+    }
+}
+
+if ($OpenBrowser) {
+    & $VenvPy (Join-Path $Root "app.py") --inbrowser @ForwardArgs
+} else {
+    & $VenvPy (Join-Path $Root "app.py") @ForwardArgs
+}
 exit $LASTEXITCODE

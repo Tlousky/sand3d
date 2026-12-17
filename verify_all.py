@@ -186,8 +186,9 @@ def check_live_gpu() -> None:
         if alloc_mb > 64.0:
             raise RuntimeError(f"CUDA memory remained allocated after unload(): {alloc_mb:.1f} MiB")
         if torch.cuda.is_available():
-            usable_b, _ = usable_vram_bytes()
-            if usable_b / (1024 ** 3) < 16.0:
+            usable_b, total_b = usable_vram_bytes()
+            min_recovered_gib = min(16.0, (total_b / (1024 ** 3)) * 0.70)
+            if usable_b / (1024 ** 3) < min_recovered_gib:
                 raise RuntimeError(
                     f"Usable VRAM did not recover after unload(): {usable_b / (1024 ** 3):.1f} GiB"
                 )
