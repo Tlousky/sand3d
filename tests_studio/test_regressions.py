@@ -254,21 +254,13 @@ def test_reg08_dynamic_auto_precision_no_cpu_disk_offload_and_failed_load_cleanu
     assert len(unload_calls) >= 1, "Failed model load did not run _unload_unlocked cleanup!"
 
 
-def test_reg09_failed_blender_build_preserves_editable_code_and_py_download() -> None:
-    class MissedCutEngine(DustEngine):
+def _run_stub_text_generation(code: str) -> tuple[Any, str, Any, Any, str]:
+    class FixedCodeEngine(DustEngine):
         def stream_generate(
             self,
             req: GenerationRequest,
             precision: Any = None,
         ) -> Iterator[tuple[str, GenerationReceipt | None]]:
-            bad_boolean_code = (
-                "import sand3d as s3d\n"
-                "def broken_part():\n"
-                "    base = s3d.box('base', 20, 20, 20)\n"
-                "    tool = s3d.box('tool', 5, 5, 5)\n"
-                "    s3d.at(tool, x=300)\n"
-                "    return s3d.cut(base, tool)\n"
-            )
             rec = GenerationReceipt(
                 model_id="stub",
                 precision="nf4",
@@ -281,13 +273,13 @@ def test_reg09_failed_blender_build_preserves_editable_code_and_py_download() ->
                 temperature=0.0,
                 seed=0,
             )
-            yield bad_boolean_code, rec
+            yield code, rec
 
-    demo = app.build_app(engine=MissedCutEngine())
+    demo = app.build_app(engine=FixedCodeEngine())
     fn_by_name = {fn.fn.__name__: fn.fn for fn in demo.fns.values() if fn.fn is not None}
     events = list(
         fn_by_name["on_generate_text"](
-            "Broken cut",
+            "Broken",
             "auto",
             "parts",
             False,
@@ -306,14 +298,44 @@ def test_reg09_failed_blender_build_preserves_editable_code_and_py_download() ->
             60.0,
         )
     )
-    glb_out, code_out, dl_glb, dl_py, summary = events[-1]
+    return events[-1]
+
+
+def test_reg09_missed_boolean_falls_back_to_soft_build_and_keeps_model() -> None:
+    bad_boolean_code = (
+        "import sand3d as s3d\n"
+        "def broken_part():\n"
+        "    base = s3d.box('base', 20, 20, 20)\n"
+        "    tool = s3d.box('tool', 5, 5, 5)\n"
+        "    s3d.at(tool, x=300)\n"
+        "    return s3d.cut(base, tool)\n"
+    )
+    glb_out, code_out, dl_glb, dl_py, summary = _run_stub_text_generation(bad_boolean_code)
+    assert glb_out is not None and Path(glb_out).exists(), (
+        "A missed boolean must not discard the whole model"
+    )
+    assert dl_glb == glb_out
+    assert "def broken_part():" in code_out
+    assert dl_py is not None and Path(dl_py).exists()
+    assert "Build OK" in summary
+    assert "Warning" in summary and "NothingCut" in summary
+
+
+def test_reg19_non_boolean_failure_still_preserves_editable_code_and_py_download() -> None:
+    crashing_code = (
+        "import sand3d as s3d\n"
+        "def broken_part():\n"
+        "    ratio = 1 / 0\n"
+        "    return s3d.box('b', 10, 10, 10)\n"
+    )
+    glb_out, code_out, dl_glb, dl_py, summary = _run_stub_text_generation(crashing_code)
     assert glb_out is None
     assert dl_glb is None
     assert "def broken_part():" in code_out
     assert dl_py is not None and Path(dl_py).exists(), (
         "Failed build should still save .py file so user can inspect/download generated code"
     )
-    assert "NothingCut" in summary
+    assert "Build FAILED" in summary and "ZeroDivisionError" in summary
 
 
 def test_reg10_all_gradio_endpoints_via_process_api() -> None:

@@ -132,9 +132,42 @@ def _build_size_spec(
     return SizeSpec(kind="auto")
 
 
+def execute_with_boolean_fallback(
+    code: str,
+    strict_booleans: bool,
+    timeout_s: float,
+) -> tuple[ExecutionResult, str | None]:
+    result = execute_program(
+        ExecutionRequest(
+            code=code,
+            form="auto",
+            strict_booleans=bool(strict_booleans),
+            timeout_s=float(timeout_s),
+        )
+    )
+    if result.ok or not strict_booleans or not (result.error or "").startswith("NothingCut"):
+        return result, None
+    soft = execute_program(
+        ExecutionRequest(
+            code=code,
+            form="auto",
+            strict_booleans=False,
+            timeout_s=float(timeout_s),
+        )
+    )
+    if not soft.ok:
+        return result, None
+    note = (
+        "Warning: a boolean edit missed its target, so the model was rebuilt with Strict Booleans off "
+        f"and that edit was skipped. {result.error}"
+    )
+    return soft, note
+
+
 def _format_receipt_and_result(
     receipt: GenerationReceipt | None,
     result: ExecutionResult,
+    note: str | None = None,
 ) -> str:
     lines: list[str] = []
     if receipt is not None:
@@ -154,6 +187,8 @@ def _format_receipt_and_result(
         lines.append(f"GLB: {result.glb_path}")
         if result.code_path is not None:
             lines.append(f"Code: {result.code_path}")
+        if note:
+            lines.append(note)
     else:
         lines.append(f"Build FAILED ({result.elapsed_s:.2f}s): {result.error or 'unknown error'}")
         if result.code_path is not None:
@@ -265,13 +300,8 @@ def build_app(
             )
             return
 
-        exec_res = execute_program(
-            ExecutionRequest(
-                code=final_code,
-                form="auto",
-                strict_booleans=bool(strict_booleans_val),
-                timeout_s=float(timeout_val),
-            )
+        exec_res, fallback_note = execute_with_boolean_fallback(
+            final_code, strict_booleans_val, timeout_val
         )
         LOGGER.info(
             "Execution complete | ok=%s | form=%s | glb=%s | py=%s | err=%s",
@@ -284,7 +314,7 @@ def build_app(
         glb_str = str(exec_res.glb_path) if exec_res.ok and exec_res.glb_path else None
         py_str = str(exec_res.code_path) if exec_res.code_path else None
         code_out = exec_res.cleaned_code or final_code
-        summary = _format_receipt_and_result(final_receipt, exec_res)
+        summary = _format_receipt_and_result(final_receipt, exec_res, fallback_note)
         yield glb_str, code_out, glb_str, py_str, summary
 
     def on_generate_text(
@@ -444,17 +474,12 @@ def build_app(
             gr.skip(),
             "Rebuilding 3D asset from edited Sand3D Python code...",
         )
-        res = execute_program(
-            ExecutionRequest(
-                code=edited_code,
-                form="auto",
-                strict_booleans=bool(strict_booleans_val),
-                timeout_s=float(timeout_val),
-            )
+        res, fallback_note = execute_with_boolean_fallback(
+            edited_code, strict_booleans_val, timeout_val
         )
         glb_str = str(res.glb_path) if res.ok and res.glb_path else None
         py_str = str(res.code_path) if res.code_path else None
-        summary = _format_receipt_and_result(None, res)
+        summary = _format_receipt_and_result(None, res, fallback_note)
         yield glb_str, res.cleaned_code or edited_code, glb_str, py_str, summary
 
     def on_unload_model() -> str:
